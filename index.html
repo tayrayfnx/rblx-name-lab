@@ -1,0 +1,9 @@
+copy.onclick=()=>{
+  const t=document.createElement("textarea");
+  t.value=n;
+  document.body.appendChild(t);
+  t.select();
+  document.execCommand("copy");
+  t.remove();
+  copy.textContent="COPIED";
+};
