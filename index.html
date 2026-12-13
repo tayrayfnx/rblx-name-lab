@@ -1,9 +1,263 @@
-copy.onclick=()=>{
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RBLX Name Lab</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#090912;color:white;
+ font-family:Arial,sans-serif;padding:20px;
+}
+main{max-width:950px;margin:auto}
+header{text-align:center;padding:35px 0}
+h1{font-size:38px;margin:0;color:#a58aff}
+header p{color:#9292aa}
+.panel{
+ background:#151522;border:1px solid #302b49;
+ padding:20px;border-radius:17px;margin-bottom:15px;
+}
+h2{font-size:17px}
+button,select,input{
+ padding:12px;border-radius:9px;
+ border:1px solid #39344f;background:#211d32;
+ color:white;cursor:pointer;
+}
+button.active,.primary{background:#815cff}
+button:disabled{opacity:.5}
+.options{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}
+.actions button{flex:1}
+.stats{display:flex;gap:10px;flex-wrap:wrap;color:#aaa;margin:12px 0}
+.stats b{color:white}
+#results{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.name{
+ display:flex;justify-content:space-between;
+ align-items:center;gap:8px;
+ background:#201d30;padding:12px;border-radius:10px;
+}
+.name strong{font-family:monospace;overflow-wrap:anywhere}
+.status{font-size:10px;color:#aaa}
+.available{color:#43df9d}
+.taken{color:#ff697b}
+.copy{padding:7px;background:#393052}
+small{color:#999;line-height:1.5}
+@media(max-width:550px){
+ #results{grid-template-columns:1fr}
+ .options{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>RBLX NAME LAB</h1>
+<p>Find your next Roblox username</p>
+</header>
+
+<section class="panel">
+<h2>Choose your generator</h2>
+<div class="options" id="types">
+<button class="active" data-type="4c">4C</button>
+<button data-type="4l">4L</button>
+<button data-type="5c">5C</button>
+<button data-type="5l">5L</button>
+<button data-type="sweaty">SWEATY</button>
+</div>
+
+<h2>Generation speed</h2>
+<select id="speed">
+<option value="100">100 per second</option>
+<option value="500">500 per second</option>
+<option value="1000">1000 per second</option>
+<option value="5000">5000 per second</option>
+</select>
+
+<div class="actions">
+<button class="primary" id="start">START</button>
+<button id="stop">STOP</button>
+<button id="clear">CLEAR</button>
+</div>
+<small>Generation is local and can be very fast. Availability checks are limited by Roblox.</small>
+</section>
+
+<section class="panel">
+<h2>Check a specific username</h2>
+<input id="manual" placeholder="Roblox username" maxlength="20">
+<button id="check">CHECK</button>
+<p id="manualResult"></p>
+</section>
+
+<section class="panel">
+<h2>Generated names</h2>
+<div class="stats">
+<span>Generated: <b id="total">0</b></span>
+<span>Available: <b id="avail">0</b></span>
+<span>Taken: <b id="taken">0</b></span>
+<span>Pending: <b id="pending">0</b></span>
+</div>
+<div id="results">Start generating names...</div>
+</section>
+</main>
+
+<script>
+let type="4c",running=false,timer=null;
+let seen=new Set(),queue=[],checking=0;
+let generated=0,available=0,taken=0;
+const letters="abcdefghijklmnopqrstuvwxyz";
+const chars=letters+"0123456789_";
+const sweaty=["Vex","Qv","Zyn","Kyo","Rzn","Nyx","Jex","Xyn","Zay","Syx","Trx","Qzr","Vxn","Zyro","Ryx"];
+
+const $=id=>document.getElementById(id);
+
+$("types").onclick=e=>{
+ let b=e.target.closest("[data-type]");
+ if(!b)return;
+ type=b.dataset.type;
+ document.querySelectorAll("[data-type]").forEach(x=>x.classList.toggle("active",x===b));
+};
+
+function makeName(){
+ if(type==="sweaty"){
+  return sweaty[Math.floor(Math.random()*sweaty.length)]+
+   ["x","z","v","q","7","ii"][Math.floor(Math.random()*6)];
+ }
+ let n=type.startsWith("4")?4:5;
+ let pool=type.endsWith("l")?letters:chars;
+ let result="";
+ for(let i=0;i<n;i++)result+=pool[Math.floor(Math.random()*pool.length)];
+ return result;
+}
+
+function update(){
+ $("total").textContent=generated;
+ $("avail").textContent=available;
+ $("taken").textContent=taken;
+ $("pending").textContent=queue.length+checking;
+}
+
+function addName(name){
+ if(seen.has(name.toLowerCase()))return;
+ seen.add(name.toLowerCase());
+ generated++;
+
+ let row=document.createElement("div");
+ row.className="name";
+ let strong=document.createElement("strong");
+ strong.textContent=name;
+
+ let status=document.createElement("span");
+ status.className="status";
+ status.textContent="QUEUED";
+
+ let copy=document.createElement("button");
+ copy.className="copy";
+ copy.textContent="COPY";
+ copy.onclick=()=>{
   const t=document.createElement("textarea");
-  t.value=n;
+  t.value=name;
   document.body.appendChild(t);
   t.select();
   document.execCommand("copy");
   t.remove();
   copy.textContent="COPIED";
+ };
+
+ row.append(strong,status,copy);
+ $("results").prepend(row);
+ queue.push({name,status});
+
+ while($("results").children.length>200){
+  $("results").lastElementChild.remove();
+ }
+ update();
+}
+
+function generateBatch(){
+ if(!running)return;
+ let count=Number($("speed").value);
+ for(let i=0;i<count;i++)addName(makeName());
+ timer=setTimeout(generateBatch,1000);
+}
+
+$("start").onclick=()=>{
+ if(running)return;
+ running=true;
+ $("results").innerHTML="";
+ generateBatch();
 };
+
+$("stop").onclick=()=>{
+ running=false;
+ clearTimeout(timer);
+ timer=null;
+};
+
+$("clear").onclick=()=>{
+ running=false;
+ clearTimeout(timer);
+ timer=null;
+ seen.clear();
+ queue=[];
+ generated=available=taken=0;
+ $("results").textContent="Start generating names...";
+ update();
+};
+
+async function validate(name){
+ const response=await fetch(
+ "https://auth.roblox.com/v1/usernames/validate",
+ {
+  method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({
+   username:name,
+   birthday:"2000-01-01",
+   context:0
+  })
+ }
+ );
+ if(!response.ok)throw Error("Check failed");
+ const data=await response.json();
+ if(data.code===0)return "available";
+ if(data.code===1)return "taken";
+ return "unknown";
+}
+
+async function pump(){
+ while(checking<2&&queue.length){
+  let item=queue.shift();
+  checking++;
+  item.status.textContent="CHECKING";
+  try{
+   let result=await validate(item.name);
+   item.status.textContent=result.toUpperCase();
+   item.status.className="status "+result;
+   if(result==="available")available++;
+   if(result==="taken")taken++;
+  }catch{
+   item.status.textContent="RETRY LATER";
+  }
+  checking--;
+  update();
+ }
+}
+
+setInterval(pump,500);
+
+$("check").onclick=async()=>{
+ let name=$("manual").value.trim();
+ if(!name)return;
+ $("manualResult").textContent="Checking...";
+ try{
+  let result=await validate(name);
+  $("manualResult").textContent=result.toUpperCase();
+ }catch{
+  $("manualResult").textContent="Check failed or rate limited";
+ }
+};
+</script>
+</body>
+</html>
